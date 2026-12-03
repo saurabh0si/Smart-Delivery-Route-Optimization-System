@@ -4,40 +4,55 @@ import random
 
 graph = {
     "Warehouse": [("Sector 14", 4), ("Cyber Hub", 7)],
-    "Sector 14": [("Warehouse", 4), ("MG Road", 5), ("Sohna Road", 3)],
-    "Cyber Hub": [("Warehouse", 7), ("Huda City", 4), ("Sohna Road", 6)],
-    "MG Road": [("Sector 14", 5), ("Huda City", 6), ("Sohna Road", 4)],
-    "Huda City": [("Cyber Hub", 4), ("MG Road", 6), ("Sohna Road", 5)],
+    "Sector 14": [("Warehouse", 4), ("Huda City", 5), ("Sohna Road", 3)],
+    "Cyber Hub": [("Warehouse", 7), ("Huda City", 4), ("Manesar", 6)],
+    "Huda City": [
+        ("Sector 14", 5),
+        ("Cyber Hub", 4),
+        ("Sohna Road", 5),
+        ("Badshahpur", 4),
+    ],
     "Sohna Road": [
         ("Sector 14", 3),
-        ("Cyber Hub", 6),
-        ("MG Road", 4),
         ("Huda City", 5),
+        ("Badshahpur", 3),
+        ("Faridabad", 8),
     ],
+    "Badshahpur": [
+        ("Huda City", 4),
+        ("Sohna Road", 3),
+        ("Faridabad", 6),
+        ("Manesar", 7),
+    ],
+    "Faridabad": [("Sohna Road", 8), ("Badshahpur", 6), ("Manesar", 10)],
+    "Manesar": [("Cyber Hub", 6), ("Badshahpur", 7), ("Faridabad", 10)],
 }
+
 
 orders = [
     {"id": "ORD-101", "dest": "Huda City", "priority": 5, "deadline": 30},
-    {"id": "ORD-102", "dest": "MG Road", "priority": 3, "deadline": 60},
-    {"id": "ORD-103", "dest": "Sohna Road", "priority": 4, "deadline": 45},
-    {"id": "ORD-104", "dest": "Cyber Hub", "priority": 2, "deadline": 90},
+    {"id": "ORD-102", "dest": "Faridabad", "priority": 3, "deadline": 60},
+    {"id": "ORD-103", "dest": "Badshahpur", "priority": 4, "deadline": 45},
+    {"id": "ORD-104", "dest": "Manesar", "priority": 2, "deadline": 90},
 ]
 
 
 def show_locations():
     print("\n--- DELIVERY HUBS & LOCATIONS ---")
-    count = 1
-    for place in graph:
-        print(str(count) + ".", place)
-        count += 1
+
+    for count, place in enumerate(graph, 1):
+        print(f"{count}. {place}")
 
 
 def show_network():
     print("\n--- ROAD NETWORK (ADJACENCY LIST) ---")
+
     for place in graph:
         road_list = []
-        for nbr, km in graph[place]:
-            road_list.append(nbr + " (" + str(km) + " km)")
+
+        for neighbour, km in graph[place]:
+            road_list.append(f"{neighbour} ({km} km)")
+
         print(f"{place:<15} -> {', '.join(road_list)}")
 
 
@@ -45,16 +60,13 @@ def get_shortest_path(start, end, net):
     if start not in net or end not in net:
         return None, float("inf")
 
-    dist = {}
-    prev = {}
-    for node in net:
-        dist[node] = float("inf")
-        prev[node] = None
+    dist = {node: float("inf") for node in net}
+    prev = {node: None for node in net}
 
-    dist[start] = 0
-    pq = [(0, start)]
+    dist[start] = 0.0
+    pq = [(0.0, start)]
 
-    while len(pq) > 0:
+    while pq:
         d, u = heapq.heappop(pq)
 
         if d > dist[u]:
@@ -64,6 +76,9 @@ def get_shortest_path(start, end, net):
             break
 
         for v, w in net[u]:
+            if v not in net:
+                continue
+
             if d + w < dist[v]:
                 dist[v] = d + w
                 prev[v] = u
@@ -74,42 +89,52 @@ def get_shortest_path(start, end, net):
 
     route = []
     temp = end
+
     while temp is not None:
         route.append(temp)
         temp = prev[temp]
+
     route.reverse()
 
     return route, dist[end]
 
 
 def dijkstra_basic(start, end, net):
-    dist = {}
-    for node in net:
-        dist[node] = float("inf")
+    if start not in net or end not in net:
+        return float("inf")
+
+    dist = {node: float("inf") for node in net}
     dist[start] = 0
-    visited = []
+    visited = set()
 
     while len(visited) < len(net):
         u = None
         min_d = float("inf")
+
         for node in net:
             if node not in visited and dist[node] < min_d:
                 min_d = dist[node]
                 u = node
 
-        if u is None or u == end:
+        if u is None:
             break
 
-        visited.append(u)
+        if u == end:
+            break
+
+        visited.add(u)
+
         for v, w in net[u]:
-            if v not in visited and dist[u] + w < dist[v]:
-                dist[v] = dist[u] + w
+            if v in net and v not in visited:
+                if dist[u] + w < dist[v]:
+                    dist[v] = dist[u] + w
 
     return dist[end]
 
 
 def find_route():
     show_locations()
+
     src = input("\nEnter starting hub: ").strip()
     dst = input("Enter destination hub: ").strip()
 
@@ -118,66 +143,80 @@ def find_route():
         return
 
     route, total_km = get_shortest_path(src, dst, graph)
+
     if route is None:
         print("No route exists between", src, "and", dst)
     else:
         print("\n--- OPTIMIZED SHORTEST ROUTE ---")
         print("Route    :", " -> ".join(route))
         print("Distance :", total_km, "km")
+        print("Stops    :", len(route) - 1)
 
 
 def schedule_deliveries():
-    pending = []
-    for item in orders:
-        pending.append(item.copy())
+    pending = [item.copy() for item in orders]
 
     curr_loc = "Warehouse"
     total_km = 0
+    clock = 0
     step = 1
+    late_count = 0
 
-    print("\n--- GREEDY DELIVERY SCHEDULE (PRIORITY + NEAREST NEIGHBOR) ---")
-    while len(pending) > 0:
-        chosen = None
-        chosen_km = float("inf")
-        chosen_route = None
+    print("\n--- PRIORITY QUEUE DELIVERY SCHEDULE ---")
+    print("Starting Location:", curr_loc)
+
+    while pending:
+        pq = []
 
         for item in pending:
             route, km = get_shortest_path(curr_loc, item["dest"], graph)
-            if route is None:
-                continue
 
-            if chosen is None:
-                chosen = item
-                chosen_km = km
-                chosen_route = route
-            elif item["priority"] > chosen["priority"]:
-                chosen = item
-                chosen_km = km
-                chosen_route = route
-            elif item["priority"] == chosen["priority"] and km < chosen_km:
-                chosen = item
-                chosen_km = km
-                chosen_route = route
+            if route is not None:
+                heapq.heappush(pq, (-item["priority"], km, item["id"], item, route))
 
-        if chosen is None or chosen_route is None:
+        if not pq:
             print("Warning: Remaining orders are unreachable.")
             break
 
-        print(
-            f"Step {step}: [{chosen['id']}] {chosen['dest']} "
-            f"(Priority: {chosen['priority']}) | Path: {' -> '.join(chosen_route)} | +{chosen_km} km"
-        )
+        priority, km, order_id, chosen, route = heapq.heappop(pq)
 
-        total_km += chosen_km
+        clock += km
+        total_km += km
+
+        on_time = clock <= chosen["deadline"]
+
+        if on_time:
+            status = "ON TIME"
+        else:
+            status = "LATE"
+            late_count += 1
+
+        print(f"\nStep {step}: {order_id}")
+        print("Destination :", chosen["dest"])
+        print("Priority    :", chosen["priority"])
+        print("Path        :", " -> ".join(route))
+        print("Distance    :", km, "km")
+        print("Arrival     :", clock)
+        print("Deadline    :", chosen["deadline"])
+        print("Status      :", status)
+
         curr_loc = chosen["dest"]
         pending.remove(chosen)
         step += 1
 
-    print("\nTotal Tour Distance Covered:", total_km, "km")
+    completed = len(orders) - len(pending)
+
+    print("\n--- DELIVERY SUMMARY ---")
+    print("Total Orders       :", len(orders))
+    print("Completed Orders   :", completed)
+    print("Late Deliveries    :", late_count)
+    print("On-Time Deliveries :", completed - late_count)
+    print("Total Distance     :", total_km, "km")
 
 
 def make_random_graph(n):
     g = {}
+
     for i in range(n):
         g["Node_" + str(i)] = []
 
@@ -185,6 +224,7 @@ def make_random_graph(n):
         w = random.randint(1, 10)
         u = "Node_" + str(i)
         v = "Node_" + str(i + 1)
+
         g[u].append((v, w))
         g[v].append((u, w))
 
@@ -192,6 +232,7 @@ def make_random_graph(n):
         w = random.randint(2, 15)
         u = "Node_" + str(i)
         v = "Node_" + str(i + 3)
+
         g[u].append((v, w))
         g[v].append((u, w))
 
@@ -199,55 +240,129 @@ def make_random_graph(n):
 
 
 def run_benchmark():
-    print("\n--- PERFORMANCE BENCHMARKING: MIN-HEAP vs LINEAR SCAN ---")
-    print(
-        f"{'Vertices (V)':<15} | {'Min-Heap O((V+E)logV)':<24} | {'Linear Scan O(V^2)':<20}"
-    )
-    print("-" * 65)
+    print("\n--- PERFORMANCE BENCHMARKING ---")
+    print("Min-Heap Dijkstra vs Linear Scan Dijkstra")
 
-    sizes = [10, 50, 100, 300]
+    print(f"\n{'Vertices':<12} | " f"{'Heap Average':<17} | " f"{'Linear Average':<17}")
+
+    print("-" * 55)
+
+    sizes = [10, 50, 100, 300, 500]
+    runs = 10
+
     for s in sizes:
         g = make_random_graph(s)
         target = "Node_" + str(s - 1)
 
-        t1 = time.perf_counter()
-        get_shortest_path("Node_0", target, g)
-        t_heap = (time.perf_counter() - t1) * 1000
+        heap_times = []
+        basic_times = []
 
-        t2 = time.perf_counter()
-        dijkstra_basic("Node_0", target, g)
-        t_basic = (time.perf_counter() - t2) * 1000
+        for _ in range(runs):
+            t1 = time.perf_counter()
+            get_shortest_path("Node_0", target, g)
+            heap_times.append((time.perf_counter() - t1) * 1000)
 
-        print(f"{s:<15} | {t_heap:<21.4f} ms | {t_basic:<17.4f} ms")
+            t2 = time.perf_counter()
+            dijkstra_basic("Node_0", target, g)
+            basic_times.append((time.perf_counter() - t2) * 1000)
+
+        heap_avg = sum(heap_times) / runs
+        basic_avg = sum(basic_times) / runs
+
+        print(f"{s:<12} | " f"{heap_avg:<14.4f} ms | " f"{basic_avg:<14.4f} ms")
 
 
 def run_tests():
-    print("\n--- AUTOMATED TEST SUITE (PHASE 4 VALIDATION) ---")
+    print("\n--- AUTOMATED TEST SUITE ---")
+
+    tests = []
 
     r1, d1 = get_shortest_path("Warehouse", "Warehouse", graph)
-    res1 = "PASSED" if r1 == ["Warehouse"] and d1 == 0 else "FAILED"
-    print("1. Boundary (Same Source & Dest) :", res1)
+    tests.append(("Same Source and Destination", r1 == ["Warehouse"] and d1 == 0))
 
     r2, d2 = get_shortest_path("Warehouse", "Sohna Road", graph)
-    res2 = (
-        "PASSED"
-        if r2 == ["Warehouse", "Sector 14", "Sohna Road"] and d2 == 7
-        else "FAILED"
+    tests.append(
+        (
+            "Valid Shortest Route",
+            r2 == ["Warehouse", "Sector 14", "Sohna Road"] and d2 == 7,
+        )
     )
-    print("2. Valid Shortest Route (7 km)   :", res2)
 
-    r3, d3 = get_shortest_path("Unknown Hub", "MG Road", graph)
-    res3 = "PASSED" if r3 is None and d3 == float("inf") else "FAILED"
-    print("3. Invalid Location Handling     :", res3)
+    r3, d3 = get_shortest_path("Unknown Hub", "Huda City", graph)
+    tests.append(("Invalid Location", r3 is None and d3 == float("inf")))
 
     disc_graph = {"A": [("B", 5)], "B": [("A", 5)], "C": []}
-    r4, _ = get_shortest_path("A", "C", disc_graph)
-    res4 = "PASSED" if r4 is None else "FAILED"
-    print("4. Disconnected Graph Handling   :", res4)
 
-    r5, _ = get_shortest_path("A", "B", {})
-    res5 = "PASSED" if r5 is None else "FAILED"
-    print("5. Empty Graph Boundary Case     :", res5)
+    r4, d4 = get_shortest_path("A", "C", disc_graph)
+    tests.append(("Disconnected Graph", r4 is None and d4 == float("inf")))
+
+    r5, d5 = get_shortest_path("A", "B", {})
+    tests.append(("Empty Graph", r5 is None and d5 == float("inf")))
+
+    r6, d6 = get_shortest_path("Warehouse", "Cyber Hub", graph)
+    tests.append(("Direct Route", r6 == ["Warehouse", "Cyber Hub"] and d6 == 7))
+
+    r7 = dijkstra_basic("Warehouse", "Sohna Road", graph)
+    tests.append(("Linear Scan Dijkstra", r7 == 7))
+
+    r8, d8 = get_shortest_path("Warehouse", "Manesar", graph)
+    tests.append(("Manesar Route", r8 is not None and d8 != float("inf")))
+
+    r9, d9 = get_shortest_path("Warehouse", "Faridabad", graph)
+    tests.append(("Faridabad Route", r9 is not None and d9 != float("inf")))
+
+    passed = 0
+
+    for i, (name, result) in enumerate(tests, 1):
+        status = "PASSED" if result else "FAILED"
+
+        if result:
+            passed += 1
+
+        print(f"{i}. {name:<30} : {status}")
+
+    print("\n--- TEST SUMMARY ---")
+    print("Total Tests :", len(tests))
+    print("Passed      :", passed)
+    print("Failed      :", len(tests) - passed)
+
+    if passed == len(tests):
+        print("Result      : ALL TESTS PASSED")
+    else:
+        print("Result      : SOME TESTS FAILED")
+
+
+def show_complexity():
+    print("\n--- TIME AND SPACE COMPLEXITY ---")
+
+    print("\n1. Graph Representation")
+    print("   Space Complexity : O(V + E)")
+
+    print("\n2. Add Location")
+    print("   Average Time     : O(1)")
+
+    print("\n3. Add Road")
+    print("   Average Time     : O(1)")
+
+    print("\n4. Dijkstra with Min-Heap")
+    print("   Time Complexity  : O((V + E) log V)")
+    print("   Space Complexity : O(V + E)")
+
+    print("\n5. Dijkstra with Linear Scan")
+    print("   Time Complexity  : O(V^2 + E)")
+    print("   Space Complexity : O(V)")
+
+    print("\n6. Greedy Delivery Scheduling")
+    print("   Time Complexity  : O(K^2 (V + E) log V)")
+    print("   Space Complexity : O(K + V + E)")
+
+    print("\n7. Priority Queue")
+    print("   Insert Operation : O(log K)")
+    print("   Delete Operation : O(log K)")
+
+    print("\nV = Vertices")
+    print("E = Edges")
+    print("K = Number of delivery orders")
 
 
 def main():
@@ -255,35 +370,46 @@ def main():
         print("\n" + "-" * 55)
         print("       SMART DELIVERY ROUTE OPTIMIZATION SYSTEM")
         print("-" * 55)
+
         print("1. View Delivery Locations")
         print("2. View Road Network Graph")
-        print("3. Compute Shortest Delivery Route (Dijkstra)")
-        print("4. Generate Greedy Delivery Schedule")
-        print("5. Run Complexity & Performance Benchmark")
+        print("3. Compute Shortest Delivery Route(Dijkstra)")
+        print("4. Generate Priority-Based Delivery Schedule")
+        print("5. Run Performance Benchmark")
         print("6. Run Automated Test Cases")
-        print("7. Exit")
+        print("7. Show Time and Space Complexity")
+        print("8. Exit")
 
-        ch = input("\nSelect an option (1-7): ").strip()
+        ch = input("\nSelect an option (1-8): ").strip()
 
         if ch == "1":
             show_locations()
+
         elif ch == "2":
             show_network()
+
         elif ch == "3":
             find_route()
+
         elif ch == "4":
             schedule_deliveries()
+
         elif ch == "5":
             run_benchmark()
+
         elif ch == "6":
             run_tests()
+
         elif ch == "7":
-            print(
-                "Thank you for using the Smart Delivery Route Optimization System. Session closed."
-            )
+            show_complexity()
+
+        elif ch == "8":
+            print("\nThank you for using Smart Delivery Route Optimization System.")
+            print("Session closed.")
             break
+
         else:
-            print("Invalid input. Please enter a number between 1 and 7.")
+            print("\nInvalid input. Please enter a number between 1 and 8.")
 
 
 if __name__ == "__main__":
